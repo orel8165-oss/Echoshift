@@ -29,6 +29,8 @@ export class Sound {
       case 'grab': this.tone(240, 420, 0.1, 0.16, 'triangle'); break; case 'drop': this.tone(300, 140, 0.12, 0.18, 'triangle'); this.hiss(300, 1, 0.1, 0.14); break; case 'pad': this.hiss(200, 0.7, 0.5, 0.55 * v, 2600); this.tone(90, 420, 0.3, 0.4 * v, 'square', 0.6); break; case 'flip': this.tone(200, 800, 0.35, 0.24 * v, 'sine', 1); this.tone(800, 200, 0.5, 0.18 * v, 'sine', 1, 0.1); break;
       case 'lit': [523, 784, 1047].forEach((f, i) => this.tone(f, f, 0.3, 0.13 * v, 'triangle', 0.8, i * 0.06)); break; case 'unlit': this.tone(600, 200, 0.25, 0.14 * v, 'triangle', 0.6); break; case 'bridgeOn': this.tone(120, 700, 0.35, 0.2 * v, 'triangle', 0.8); break; case 'bridgeOff': this.tone(600, 90, 0.35, 0.2 * v, 'triangle', 0.8); break;
       case 'cubeLost': this.hiss(1800, 1, 0.5, 0.2 * v, 300); break; case 'deny': this.tone(170, 150, 0.1, 0.16, 'square', 0.1); break; case 'track': this.tone(w.track ? 700 : 880, w.track ? 880 : 700, 0.1, 0.14, 'triangle'); break; case 'die': this.hiss(500, 0.6, 0.7, 0.5, 120); this.tone(220, 40, 0.7, 0.3, 'sawtooth'); break;
+      case 'mute': this.tone(600, 40, 1.4, 0.3, 'sawtooth', 0.9); this.hiss(2400, 1, 1.2, 0.25, 120); break; case 'shadow': this.tone(60, 220, 0.9, 0.3, 'sawtooth', 1); this.hiss(200, 2, 0.9, 0.3, 1800); break; case 'caught': this.tone(900, 50, 0.5, 0.3, 'square', 0.7); break; case 'check': this.tone(587, 880, 0.18, 0.08, 'triangle', 0.8); break;
+      case 'merge': [196, 294, 392, 494, 587, 784, 988, 1175].forEach((f, i) => this.tone(f, f, 2.6, 0.1, 'triangle', 1, i * 0.13)); this.hiss(300, 0.8, 2.4, 0.35, 5000); break;
       case 'win': [392, 494, 587, 784, 988].forEach((f, i) => this.tone(f, f, 1, 0.13, 'triangle', 1, i * 0.09)); break;
     }
   }

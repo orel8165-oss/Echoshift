@@ -31,9 +31,9 @@ export function conduit(g: Grid, from: V3, fromUp: V3, to: V3): { mesh: THREE.In
 }
 
 /** The glowing number panel beside the entrance. */
-export function signTexture(n: number, total: number, icons: string[]): THREE.CanvasTexture {
+export function signTexture(n: number, total: number, part: number, icons: string[]): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 768; const x = c.getContext('2d')!; x.fillStyle = '#f2f6f8'; x.fillRect(0, 0, 512, 768); x.fillStyle = '#1b2126'; x.font = '800 300px system-ui, sans-serif'; x.textBaseline = 'alphabetic'; x.fillText(String(n).padStart(2, '0'), 36, 300); x.font = '600 40px system-ui, sans-serif'; x.fillText(`${n}/${total}`, 44, 372);
-  for (let i = 0; i < total; i++) { x.fillStyle = i < n ? '#1b2126' : '#c3ccd1'; x.fillRect(44 + (i * 424) / total, 400, 424 / total - 6, 18); }
+  const at = (n - 1) % part; for (let i = 0; i < part; i++) { x.fillStyle = i <= at ? '#1b2126' : '#c3ccd1'; x.fillRect(44 + (i * 424) / part, 400, 424 / part - 6, 18); }
   const draw: Record<string, () => void> = {
     rec: () => { x.beginPath(); x.arc(0, 0, 26, 0, 7); x.fill(); x.lineWidth = 7; x.beginPath(); x.arc(0, 0, 40, 0, 7); x.stroke(); }, freeze: () => { x.lineWidth = 9; for (let i = 0; i < 3; i++) { x.rotate(Math.PI / 3); x.beginPath(); x.moveTo(0, -42); x.lineTo(0, 42); x.stroke(); } },
     swap: () => { x.lineWidth = 9; x.beginPath(); x.moveTo(-38, -16); x.lineTo(34, -16); x.lineTo(16, -34); x.moveTo(38, 16); x.lineTo(-34, 16); x.lineTo(-16, 34); x.stroke(); }, slow: () => { x.lineWidth = 8; x.beginPath(); x.arc(0, 0, 38, 0, 7); x.moveTo(0, -24); x.lineTo(0, 0); x.lineTo(18, 12); x.stroke(); }, track2: () => { x.lineWidth = 8; for (const o of [-16, 16]) { x.beginPath(); x.arc(o, -18, 15, 0, 7); x.stroke(); x.beginPath(); x.arc(o, 36, 28, Math.PI, 0); x.stroke(); } },

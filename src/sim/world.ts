@@ -16,6 +16,9 @@ export interface Receiver { id: string; p: V3; d: V3; lit: boolean; a: number }
 export interface Bridge { id: string; p: V3; d: V3; on: Cond; active: boolean; len: number; a: number; solid: Solid }
 export interface Lift { id: string; a: V3; b: V3; speed: number; on: Cond; t: number; len: number; p: V3; moving: boolean; solid: Solid }
 export interface Pad { id: string; p: V3; v: V3; fired: number }
+export interface Field { id: string; p: V3; axis: 'x' | 'z'; w: number; h: number; box: Box; fired: number }
+/** The copy that follows the player in the last chamber. */
+export interface Shadow { x: number; y: number; z: number; yaw: number; pitch: number; up: 1 | -1; grounded: boolean; vx: number; vy: number; vz: number }
 export interface Flip { id: string; p: V3; up: 1 | -1; fired: number }
 /** One recording: x, y, z, yaw, pitch, up, grounded for every tick, and the ticks at which "use" was pressed. */
 export interface Recording { data: number[]; uses: number[]; n: number }
@@ -24,6 +27,7 @@ export interface Echo { track: 0 | 1; rec: Recording; t: number; frozen: boolean
 export type SimEvent =
   | { e: 'step' | 'land' | 'jump' | 'die' | 'win' | 'recStart' | 'recStop' | 'recFull' | 'freeze' | 'unfreeze' | 'slowOn' | 'slowOff' | 'grab' | 'drop' | 'deny' | 'track'; p?: V3 }
   | { e: 'plateDown' | 'plateUp' | 'button' | 'buttonEnd' | 'doorOpen' | 'doorClose' | 'pad' | 'flip' | 'lit' | 'unlit' | 'bridgeOn' | 'bridgeOff' | 'cubeLost'; id: string; p: V3 }
+  | { e: 'say'; he: string; en: string } | { e: 'check' | 'mute' | 'caught' | 'shadow' | 'merge'; p: V3 }
   | { e: 'play' | 'echoEnd' | 'desync' | 'swap'; track: 0 | 1; p: V3; yaw: number; from?: V3 };
 
 const hit = (a: Box, b: Box) => a.x0 < b.x1 - EPS && a.x1 > b.x0 + EPS && a.y0 < b.y1 - EPS && a.y1 > b.y0 + EPS && a.z0 < b.z1 - EPS && a.z1 > b.z0 + EPS;
@@ -34,7 +38,7 @@ const setBox = (b: Box, x: number, y: number, z: number, hx: number, hy: number,
 export class World {
   grid: Grid; def: LevelDef;
   player: Body; yaw = 0; pitch = 0; held: Cube | null = null;
-  plates: Plate[] = []; buttons: Button[] = []; doors: Door[] = []; cubes: Cube[] = []; lasers: Laser[] = []; receivers: Receiver[] = []; bridges: Bridge[] = []; lifts: Lift[] = []; pads: Pad[] = []; flips: Flip[] = [];
+  plates: Plate[] = []; buttons: Button[] = []; doors: Door[] = []; cubes: Cube[] = []; lasers: Laser[] = []; receivers: Receiver[] = []; bridges: Bridge[] = []; lifts: Lift[] = []; pads: Pad[] = []; flips: Flip[] = []; fields: Field[] = []; shadow: Shadow | null = null; muted = false; private trail: number[] = []; private trailUses: number[] = []; private stalking = false; private said = new Set<number>(); private checked = -1;
   solids: Solid[] = [];
   recs: (Recording | null)[] = [null, null]; echoes: (Echo | null)[] = [null, null];
   track: 0 | 1 = 0; recording: Recording | null = null;
@@ -67,6 +71,7 @@ export class World {
         this.lifts.push({ id: e.id, a: e.p, b: e.to, speed: e.speed, on: e.on, t: 0, len, p: [...e.p], moving: false, solid: s }); this.solids.push(s);
       } else if (e.t === 'pad') this.pads.push({ id: e.id, p: e.p, v: e.v, fired: 0 });
       else if (e.t === 'flip') this.flips.push({ id: e.id, p: e.p, up: e.up, fired: 0 });
+      else this.fields.push({ id: e.id, p: e.p, axis: e.axis, w: e.w, h: e.h, fired: 0, box: around(e.p[0], e.p[1] + e.h / 2, e.p[2], e.axis === 'x' ? 0.06 : e.w / 2, e.h / 2, e.axis === 'x' ? e.w / 2 : 0.06) });
     }
     for (const t of [0, 1] as const) { const s = solid('echo', 'echo' + t, around(0, -99, 0, 0.3, 0.9, 0.3), false); this.solids.push(s); this.echoSolid.push(s); }
     this.logic(0);
@@ -170,7 +175,7 @@ export class World {
     }
     // A small nudge, so that a beam aimed near a receiver meets it. Touch screens are not precise.
     let best = 0.3; const want = c.yaw;
-    for (const r of this.receivers) {
+    for (const r of [...this.receivers, ...this.cubes.filter((q) => q.prism && q !== c && !q.heldBy).map((q) => ({ p: [q.x, q.y, q.z] as V3 }))]) {
       const dx = r.p[0] - c.x, dz = r.p[2] - c.z, y = Math.atan2(-dx, -dz), off = Math.abs(Math.atan2(Math.sin(y - want), Math.cos(y - want))), l = Math.hypot(dx, dz);
       if (off < best && this.ray([c.x, r.p[1], c.z], [dx / l, 0, dz / l], l, false) > l - 0.4) { best = off; c.yaw = y; }
     }
@@ -216,6 +221,7 @@ export class World {
   // ---------- one tick
   step(i: Input) {
     if (this.won) return;
+    if (this.muted) i = { ...i, rec: false, play: false, freeze: false, swap: false, slow: false, track: false };
     this.ticks++; this.time += DT; this.yaw = i.yaw; this.pitch = i.pitch;
     const P = this.player, ev = this.events;
     if (i.track && this.has('track2') && !this.recording) { this.track = this.track ? 0 : 1; ev.push({ e: 'track' }); }
@@ -278,14 +284,22 @@ export class World {
     }
     // pads and flip pads
     for (const p of this.pads) {
-      p.fired = Math.max(0, p.fired - DT); const on = (o: Body) => Math.hypot(o.x - p.p[0], o.z - p.p[2]) < 0.75 && Math.abs(o.y - o.hy - p.p[1]) < 0.12 && o.up === 1;
+      p.fired = Math.max(0, p.fired - DT); const on = (o: Body, r = 0.75) => Math.hypot(o.x - p.p[0], o.z - p.p[2]) < r && Math.abs(o.y - o.hy - p.p[1]) < 0.12 && o.up === 1;
       if (on(P)) { [P.vx, P.vy, P.vz] = p.v; P.x = p.p[0]; P.z = p.p[2]; P.flying = true; P.grounded = false; p.fired = 0.5; ev.push({ e: 'pad', id: p.id, p: p.p }); }
-      for (const c of this.cubes) if (!c.heldBy && on(c)) { [c.vx, c.vy, c.vz] = p.v; c.grounded = false; p.fired = 0.5; ev.push({ e: 'pad', id: p.id, p: p.p }); }
+      for (const c of this.cubes) if (!c.heldBy && on(c, 0.95)) { [c.vx, c.vy, c.vz] = p.v; c.grounded = false; p.fired = 0.5; ev.push({ e: 'pad', id: p.id, p: p.p }); }
     }
     for (const p of this.flips) {
       p.fired = Math.max(0, p.fired - DT);
       if (P.up === p.up && Math.hypot(P.x - p.p[0], P.z - p.p[2]) < 0.75 && Math.abs(P.y - P.hy * P.up - p.p[1]) < 0.12) { P.up = -P.up as 1 | -1; P.grounded = false; P.vy = -P.up * 1; p.fired = 0.6; ev.push({ e: 'flip', id: p.id, p: p.p }); }
     }
+    // cleaning fields
+    for (const f of this.fields) {
+      f.fired = Math.max(0, f.fired - DT);
+      for (const e of this.echoes) if (e && hit(e.solid.b, f.box)) { this.endEcho(e, 'desync'); f.fired = 0.6; }
+      for (const c of this.cubes) if (c.fade > 0.2 && hit(c.solid.b, f.box)) { this.lose(c); f.fired = 0.6; }
+    }
+    this.held = this.cubes.find((c) => c.heldBy === 'player') ?? null;
+    this.places(i);
     this.logic(ts);
     if (this.recording) {
       const r = this.recording; r.data.push(P.x, P.y, P.z, this.yaw, this.pitch, P.up, P.grounded ? 1 : 0); r.n++;
@@ -294,16 +308,37 @@ export class World {
     for (const g of this.def.goo) if (P.x > g.x0 && P.x < g.x1 && P.z > g.z0 && P.z < g.z1 && P.y - 0.9 < g.y1 && P.y > g.y0 - 2) { this.die(); break; }
     const b = this.def.exit; if (P.x > b.x0 && P.x < b.x1 && P.y > b.y0 && P.y < b.y1 && P.z > b.z0 && P.z < b.z1) { this.won = true; if (this.recording) this.stopRec(); ev.push({ e: 'win' }); }
   }
+  private inside(b: Box) { const P = this.player; return P.x > b.x0 && P.x < b.x1 && P.y > b.y0 && P.y < b.y1 && P.z > b.z0 && P.z < b.z1; }
+  /** What depends on where the player is: spoken lines, checkpoints, the dead zone of the recorder, and the shadow. */
+  private places(i: Input) {
+    const P = this.player, d = this.def, ev = this.events;
+    d.say.forEach((s, k) => { if (!this.said.has(k) && this.inside(s.box)) { this.said.add(k); ev.push({ e: 'say', he: s.he, en: s.en }); } });
+    d.checks.forEach((c, k) => { if (k > this.checked && P.grounded && this.inside(c)) { this.checked = k; this.respawn = [(c.x0 + c.x1) / 2, c.y0 + 0.9, (c.z0 + c.z1) / 2]; ev.push({ e: 'check', p: this.respawn }); } });
+    if (d.mute && !this.muted && this.inside(d.mute)) { this.muted = true; this.stopRec(); for (const e of this.echoes) if (e) this.endEcho(e, 'desync'); this.slowLeft = 0; ev.push({ e: 'mute', p: [P.x, P.y, P.z] }); }
+    if (!d.shadow) return; if (!this.stalking && this.inside(d.shadow.box)) this.stalking = true; if (!this.stalking || this.signals.get('merge')) return;
+    if (!this.trail.length && Math.hypot(P.x - this.respawn[0], P.z - this.respawn[2]) < 0.8) return; // it starts once the player moves on
+    if (i.use) this.trailUses.push(this.trail.length / STRIDE); this.trail.push(P.x, P.y, P.z, this.yaw, this.pitch, P.up, P.grounded ? 1 : 0);
+    const n = this.trail.length / STRIDE - 1 - Math.round(d.shadow.delay * 60); if (n < 0) return; const a = n * STRIDE, t = this.trail, o = this.shadow;
+    const s: Shadow = { x: t[a], y: t[a + 1], z: t[a + 2], yaw: t[a + 3], pitch: t[a + 4], up: t[a + 5] as 1 | -1, grounded: t[a + 6] > 0, vx: o ? (t[a] - o.x) / DT : 0, vy: o ? (t[a + 1] - o.y) / DT : 0, vz: o ? (t[a + 2] - o.z) / DT : 0 };
+    if (!o) ev.push({ e: 'shadow', p: [s.x, s.y, s.z] }); this.shadow = s; setBox(this.ghost.b, s.x, s.y, s.z, 0.3, 0.9, 0.3);
+    if (this.trailUses[0] <= n) { this.trailUses.shift(); const b = this.target(s.x, s.y, s.z, s.yaw, s.pitch, s.up); if (b && 'time' in b) { b.left = b.time; ev.push({ e: 'button', id: b.id, p: b.p }); } }
+    if (Math.hypot(s.x - P.x, s.z - P.z) < 0.5 && Math.abs(s.y - P.y) < 1.5) {
+      if (d.merge && this.inside(d.merge)) { this.shadow = null; this.signals.set('merge', true); ev.push({ e: 'merge', p: [P.x, P.y, P.z] }); return; }
+      ev.push({ e: 'caught', p: [P.x, P.y, P.z] }); this.die(); }
+  }
   private die() {
+    this.trail = []; this.trailUses = []; this.shadow = null;
     const P = this.player; this.events.push({ e: 'die', p: [P.x, P.y, P.z] }); this.deaths++; if (this.recording) this.stopRec();
     if (this.held) { this.release(this.held); this.held = null; }
     [P.x, P.y, P.z] = this.respawn; P.vx = P.vy = P.vz = 0; P.up = 1; P.flying = false; P.ground = null;
   }
+  /** What the copy blocks: only light. */
+  private ghost = solid('echo', 'shadow', around(0, -99, 0, 0.3, 0.9, 0.3));
   private trace(l: Laser) {
     let p: V3 = [l.p[0] + l.d[0] * 0.02, l.p[1], l.p[2] + l.d[2] * 0.02], d = l.d, from: Solid | null = null; l.path = [[...l.p]]; l.hit = false; const seen = new Set<string>();
     for (let n = 0; n < 8; n++) {
       let t = this.ray(p, d, 80, false), by: Solid | null = null;
-      for (const s of [...this.solids, this.player.solid]) if (s.on && s !== from && s.kind !== 'bridge') { const q = this.rayBox(p, d, s.b); if (q >= 0 && q < t) { t = q; by = s; } }
+      for (const s of [...this.solids, this.player.solid, ...(this.shadow ? [this.ghost] : [])]) if (s.on && s !== from && s.kind !== 'bridge') { const q = this.rayBox(p, d, s.b); if (q >= 0 && q < t) { t = q; by = s; } }
       const e: V3 = [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t], c = by?.kind === 'cube' ? this.cubes.find((q) => q.solid === by) : null;
       if (c?.prism && !seen.has(c.id)) { seen.add(c.id); c.lit = true; p = [c.x, c.y, c.z]; l.path.push([...p]); d = this.aim(c.yaw, 0); from = by; continue; }
       l.path.push(e); l.end = e;
@@ -319,7 +354,7 @@ export class World {
     this.receivers.forEach((r, k) => { if (r.lit !== was[k]) ev.push({ e: r.lit ? 'lit' : 'unlit', id: r.id, p: r.p }); this.signals.set(r.id, r.lit); r.a += ((r.lit ? 1 : 0) - r.a) * 0.15; });
     for (const p of this.plates) {
       const on = (x: number, feet: number, z: number, up: number, r: number) => up === p.up && Math.abs(feet - p.p[1]) < 0.15 && Math.hypot(x - p.p[0], z - p.p[2]) < r;
-      const d = on(P.x, P.y - 0.9 * P.up, P.z, P.up, 0.85) || this.echoes.some((e) => e && on(e.x, e.y - 0.9 * e.up, e.z, e.up, 0.85)) || this.cubes.some((c) => !c.heldBy && on(c.x, c.y - CUBE, c.z, 1, 0.95));
+      const h = this.shadow, d = on(P.x, P.y - 0.9 * P.up, P.z, P.up, 0.85) || (!!h && on(h.x, h.y - 0.9 * h.up, h.z, h.up, 0.85)) || this.echoes.some((e) => e && on(e.x, e.y - 0.9 * e.up, e.z, e.up, 0.85)) || this.cubes.some((c) => !c.heldBy && on(c.x, c.y - CUBE, c.z, 1, 0.95));
       if (d !== p.down) { p.down = d; if (ts) ev.push({ e: d ? 'plateDown' : 'plateUp', id: p.id, p: p.p }); } this.signals.set(p.id, d); p.a += ((d ? 1 : 0) - p.a) * 0.25;
     }
     for (const b of this.buttons) this.signals.set(b.id, b.left > 0);

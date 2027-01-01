@@ -18,7 +18,7 @@ android {
             if (keysFile.exists()) {
                 storeFile file(keys.storeFile)
                 storePassword keys.storePassword
-                keyAlias 'echoshift'
+                keyAlias 'connect8165' // the key of 8165 Connect, so the owner's private file stays complete
                 keyPassword keys.storePassword
             }
         }

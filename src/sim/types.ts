@@ -15,7 +15,9 @@ export type EntityDef =
   | { t: 'bridge'; id: string; p: V3; d: V3; on: Cond }
   | { t: 'lift'; id: string; p: V3; to: V3; speed: number; on: Cond }
   | { t: 'pad'; id: string; p: V3; v: V3 }
-  | { t: 'flip'; id: string; p: V3; up: 1 | -1 };
+  | { t: 'flip'; id: string; p: V3; up: 1 | -1 }
+  /** A cleaning field, w wide and h high. Echoes end in it and cubes go back to where they started. */
+  | { t: 'field'; id: string; p: V3; axis: 'x' | 'z'; w: number; h: number };
 export interface LevelDef {
   id: number; he: string; en: string;
   start: { p: V3; yaw: number };
@@ -27,6 +29,18 @@ export interface LevelDef {
   shafts: Box[];
   talk: { he: string; en: string }[];
   hint: { he: string; en: string };
+  /** Lines spoken when the player first gets somewhere. */
+  say: { box: Box; he: string; en: string }[];
+  /** Places the player comes back to after a fall. */
+  checks: Box[];
+  /** From this box on, the player is followed by a copy that does the same, `delay` seconds later. */
+  shadow?: { delay: number; box: Box };
+  /** In this box the copy does no harm: the two become one, and the signal 'merge' stays on. */
+  merge?: Box;
+  /** In this box the recorder does not work. */
+  mute?: Box;
+  /** Echoes that only stand and watch: x, y, z, yaw. */
+  figures: [number, number, number, number][];
 }
 export class Grid {
   data: Uint8Array; nx: number; ny: number; nz: number; ox: number; oy: number; oz: number;

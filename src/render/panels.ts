@@ -1,7 +1,7 @@
 // Turns the cells of a level into bevelled panels. Shared by the game and by the light baking tool, so both agree on the light map layout.
 import { Grid, M } from '../sim/types.ts';
 
-export const LM_DENSITY = 4, LM_WIDTH = 512;
+export const LM_DENSITY = 6, LM_WIDTH = 1024;
 /** One flat rectangle of wall, floor or ceiling, with its place in the light map. */
 export interface Chart { n: number; s: 1 | -1; u: number; v: number; d: number; u0: number; v0: number; w: number; h: number; lx: number; ly: number; lw: number; lh: number }
 export const faceKey = (g: Grid, x: number, y: number, z: number, n: number, s: number) => ((x - g.ox) + g.nx * ((y - g.oy) + g.ny * (z - g.oz))) * 6 + n * 2 + (s > 0 ? 1 : 0);

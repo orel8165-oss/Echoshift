@@ -1,7 +1,7 @@
 import { Grid, M, type Box, type Cond, type Input, type LevelDef, type V3 } from './types.ts';
 
 export const DT = 1 / 60, GRAV = 18, SPEED = 4.5, JUMP = Math.sqrt(2 * GRAV * 1.32), MAX_REC = 20 * 60, EYE = 0.72, REACH = 2.7, CUBE = 0.4;
-const SLOW_SCALE = 0.3, SLOW_TIME = 6, SLOW_COOL = 8;
+const SLOW_SCALE = 0.3; export const SLOW_TIME = 6, SLOW_COOL = 8;
 const EPS = 1e-4;
 
 /** Anything that bodies collide with besides the cells of the level. */
@@ -71,7 +71,7 @@ export class World {
     for (const t of [0, 1] as const) { const s = solid('echo', 'echo' + t, around(0, -99, 0, 0.3, 0.9, 0.3), false); this.solids.push(s); this.echoSolid.push(s); }
     this.logic(0);
   }
-  private echoSolid: Solid[] = [];
+  echoSolid: Solid[] = [];
   private body(kind: Solid['kind'], id: string, x: number, y: number, z: number, hx: number, hy: number, hz: number): Body {
     return { x, y, z, hx, hy, hz, vx: 0, vy: 0, vz: 0, up: 1, grounded: false, ground: null, flying: false, solid: solid(kind, id, around(x, y, z, hx, hy, hz)) };
   }

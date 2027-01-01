@@ -6,6 +6,7 @@ import { View, type Quality } from './render/view.ts';
 import { buildLevel, LEVEL_COUNT, LEVEL_NAMES, PART, PARTS } from './sim/levels.ts';
 import { World, DT, SLOW_COOL, SLOW_TIME, type SimEvent } from './sim/world.ts';
 import { signIn, type Client } from './ui/signin.ts';
+import { at, width } from './ui/turn.ts';
 import type { Gadget, Input, V3 } from './sim/types.ts';
 import { lang, pick, setLang, t, type Key, type Lang } from './ui/text.ts';
 
@@ -49,26 +50,31 @@ const KEY: Record<string, keyof Input> = { Space: 'jump', KeyE: 'use', KeyR: 're
 addEventListener('keydown', (e) => { if (dialog || (e.target as HTMLElement).closest?.('input,select')) return; if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') { if (paused) resume(); else pause(); } return; } keys.add(e.code); if (!e.repeat && KEY[e.code] && mode === 'play' && !paused) { press(KEY[e.code]); e.preventDefault(); } if (e.code === 'KeyH' && mode === 'play') hint(); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 const lock = () => { if (!useTouch && mode === 'play' && !paused) { try { const p = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* not allowed here */ } } };
-canvas.addEventListener('mousedown', (e) => { if (useTouch || mode !== 'play' || paused) return; if (document.pointerLockElement !== canvas) lock(); else if (e.button === 0) press('use'); });
-addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) look(e.movementX, e.movementY, 0.0023); });
+canvas.addEventListener('mousedown', (e) => { if (useTouch || mode !== 'play' || paused || !e.isTrusted) return; if (document.pointerLockElement !== canvas) lock(); else if (e.button === 0) press('use'); });
+addEventListener('mousemove', (e) => { if (e.isTrusted && document.pointerLockElement === canvas) look(e.movementX, e.movementY, 0.0023); });
+// An admin who helps with a mouse cannot lock it on someone else's device: there a drag looks around and a click is the hand.
+let drag: { x: number; y: number; far: number } | null = null; const helper = (e: PointerEvent) => !e.isTrusted && e.pointerType === 'mouse';
+canvas.addEventListener('pointerdown', (e) => { if (!helper(e)) return; const [x, y] = at(e); drag = { x, y, far: 0 }; try { canvas.setPointerCapture(e.pointerId); } catch { /* the help's own pointer */ } });
+canvas.addEventListener('pointermove', (e) => { if (!drag || !helper(e)) return; const [x, y] = at(e); drag.far += Math.hypot(x - drag.x, y - drag.y); look(x - drag.x, y - drag.y, 0.0045); drag.x = x; drag.y = y; });
+for (const n of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(n, (e) => { if (!drag || !helper(e)) return; if (drag.far < 6 && n === 'pointerup' && e.button === 0) press('use'); drag = null; });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && mode === 'play' && !paused && !dialog && !useTouch) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'play' && !paused) pause(); sound.pause(true); } else sound.pause(false); });
 document.addEventListener('contextmenu', (e) => { if (e.target === canvas || touch.contains(e.target as Node)) e.preventDefault(); }); for (const n of ['gesturestart', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault());
 const PAD: [keyof Input, string, Key, number, number, number][] = [['jump', 'jump', 'jump', 66, 62, 38], ['use', 'use', 'use', 66, 150, 31], ['rec', 'rec', 'rec', 156, 58, 34], ['play', 'play', 'playb', 146, 140, 31], ['freeze', 'freeze', 'freeze', 234, 50, 27], ['swap', 'swap', 'swap', 222, 122, 27], ['slow', 'slow', 'slow', 66, 226, 27], ['track', 'track', 'track', 136, 214, 25]];
 const RING = '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="47" pathLength="100"/></svg>', GAD: Record<string, [string, Key, Key, string]> = { rec: ['rec', 'rec', 'gRec', 'R'], freeze: ['freeze', 'freeze', 'gFreeze', 'G'], swap: ['swap', 'swap', 'gSwap', 'Q'], slow: ['slow', 'slow', 'gSlow', 'C'], track2: ['track', 'track', 'gTrack', 'X'] };
 let padEls: Record<string, HTMLElement> = {};
-const padLook = () => { touch.style.setProperty('--k', String(set.size * (innerWidth < 560 ? 0.86 : 1))); touch.style.setProperty('--o', String(set.fade)); };
+const padLook = () => { touch.style.setProperty('--k', String(set.size * (width() < 560 ? 0.86 : 1))); touch.style.setProperty('--o', String(set.fade)); };
 addEventListener('resize', padLook);
 function buildTouch() {
   padLook(); touch.dir = set.left ? 'rtl' : 'ltr'; touch.replaceChildren(el('<div id="stick"><i></i></div>'), el(`<div class="pad ${set.names ? '' : 'bare'}"></div>`)); const pad = $('.pad'), knob = $('#stick i'), stick = $('#stick'); padEls = {};
   for (const [k, ic, label, x, y, q] of PAD) { if (k !== 'jump' && k !== 'use' && k !== 'rec' && k !== 'play' && world && !world.has(k === 'track' ? 'track2' : k)) continue; const b = el(`<button class="${k}" style="--x:${x};--y:${y};--r:${q}" aria-label="${t(label)}">${RING}${icon(ic)}<span>${t(label)}</span></button>`); pad.append(b); padEls[k] = b; }
   const who = new Map<number, { kind: 'move' | 'look'; x: number; y: number; ox: number; oy: number; b?: HTMLElement }>();
   touch.onpointerdown = (e) => {
-    e.preventDefault(); sound.start(); const b = (e.target as HTMLElement).closest<HTMLElement>('.pad button'); try { touch.setPointerCapture(e.pointerId); } catch { /* already gone */ }
-    if (b) { const k = Object.keys(padEls).find((q) => padEls[q] === b)!; press(k as keyof Input); b.classList.add('dn'); who.set(e.pointerId, { kind: 'look', x: e.clientX, y: e.clientY, ox: 0, oy: 0, b }); return; }
-    const left = (set.left ? innerWidth - e.clientX : e.clientX) < innerWidth * 0.45 && ![...who.values()].some((w) => w.kind === 'move'); if (left) { stick.style.insetInlineStart = 'auto'; } who.set(e.pointerId, { kind: left ? 'move' : 'look', x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY }); if (left) { stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.style.opacity = '1'; }
+    const [x, y] = at(e); e.preventDefault(); sound.start(); const b = (e.target as HTMLElement).closest<HTMLElement>('.pad button'); try { touch.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (b) { const k = Object.keys(padEls).find((q) => padEls[q] === b)!; press(k as keyof Input); b.classList.add('dn'); who.set(e.pointerId, { kind: 'look', x, y, ox: 0, oy: 0, b }); return; }
+    const left = (set.left ? width() - x : x) < width() * 0.45 && ![...who.values()].some((w) => w.kind === 'move'); if (left) { stick.style.insetInlineStart = 'auto'; } who.set(e.pointerId, { kind: left ? 'move' : 'look', x, y, ox: x, oy: y }); if (left) { stick.style.left = x + 'px'; stick.style.top = y + 'px'; stick.style.opacity = '1'; }
   };
-  touch.onpointermove = (e) => { const w = who.get(e.pointerId); if (!w) return; if (w.kind === 'look') { look(e.clientX - w.x, e.clientY - w.y, 0.0052); w.x = e.clientX; w.y = e.clientY; } else { let dx = e.clientX - w.ox, dy = e.clientY - w.oy; const l = Math.hypot(dx, dy), m = 54; if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; const q = Math.min(1, l / m), d = q < 0.14 ? 0 : 1 / m; inp.s = dx * d; inp.f = -dy * d; } };
+  touch.onpointermove = (e) => { const w = who.get(e.pointerId), [x, y] = at(e); if (!w) return; if (w.kind === 'look') { look(x - w.x, y - w.y, 0.0052); w.x = x; w.y = y; } else { let dx = x - w.ox, dy = y - w.oy; const l = Math.hypot(dx, dy), m = 54; if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; const q = Math.min(1, l / m), d = q < 0.14 ? 0 : 1 / m; inp.s = dx * d; inp.f = -dy * d; } };
   touch.onpointerup = touch.onpointercancel = (e) => { const w = who.get(e.pointerId); if (!w) return; who.delete(e.pointerId); w.b?.classList.remove('dn'); if (w.kind === 'move') { inp.f = inp.s = 0; knob.style.transform = ''; stick.style.cssText = ''; } };
 }
 

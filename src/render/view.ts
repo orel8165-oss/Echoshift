@@ -1,3 +1,4 @@
+import { height, width } from '../ui/turn.ts';
 import * as THREE from 'three';
 import { Grid, M, type LevelDef, type V3 } from '../sim/types.ts';
 import { MOODS } from '../sim/moods.ts';
@@ -63,7 +64,7 @@ export class View {
     if (low) this.far ??= geo(true); else this.near ??= geo(false); if (this.far) this.far.visible = low; if (this.near) this.near.visible = !low; if (this.deco) this.deco.visible = !low;
   }
   resize() {
-    const cw = innerWidth, ch = innerHeight, s = Q[this.quality], dpr = Math.min(devicePixelRatio || 1, 3), k = Math.min(dpr, s.px * (dpr > 2 ? 1.1 : 1)), w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k)); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
+    const cw = width(), ch = height(), s = Q[this.quality], dpr = Math.min(devicePixelRatio || 1, 3), k = Math.min(dpr, s.px * (dpr > 2 ? 1.1 : 1)), w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k)); if (w === this.w && h === this.h) return; this.w = w; this.h = h;
     this.gl.setPixelRatio(1); this.gl.setSize(w, h, false); this.cam.aspect = w / h; for (const t of [this.rt, this.ao, this.ldr, this.sh, this.vol, ...this.chain, ...this.ups]) t?.dispose(); const o = { type: THREE.HalfFloatType, depthBuffer: false };
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: s.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); this.ao = s.ao ? new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { depthBuffer: false }) : null; this.ldr = s.aa ? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) : null; this.sh = s.sh ? new THREE.WebGLRenderTarget(s.sh, s.sh, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null; U.uSh.value = this.sh?.texture ?? this.black; this.vol = new THREE.WebGLRenderTarget(Math.ceil(w / s.volDiv), Math.ceil(h / s.volDiv), o);
     this.chain = []; this.ups = []; let x = w, y = h; for (let i = 0; i < s.bloom; i++) { x = Math.max(2, x >> 1); y = Math.max(2, y >> 1); this.chain.push(new THREE.WebGLRenderTarget(x, y, o)); if (i < s.bloom - 1) this.ups.push(new THREE.WebGLRenderTarget(x, y, o)); } this.sparkMat.uniforms.uPx.value = h / (2 * Math.tan((this.fov * Math.PI) / 360));

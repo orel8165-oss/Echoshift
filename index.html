@@ -7,6 +7,14 @@
 <meta name="description" content="משחק חידות תלת־ממדי בגוף ראשון: מקליטים את עצמכם, מפעילים את השכפול, ופותרים חדרים יחד איתו.">
 <meta name="theme-color" content="#0a0d10">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Echoshift">
+<script>
+// Always sideways: an upright phone gets the page turned by a quarter (see src/ui/turn.ts). A keyboard that opens changes the height, and must not turn it back.
+(function () {
+  var root = document.documentElement, wide = 0, touch = matchMedia('(hover:none) and (pointer:coarse)').matches || (navigator.maxTouchPoints > 1 && /Android|iPhone|iPad/.test(navigator.userAgent));
+  function turn() { var a = document.activeElement; if (wide === innerWidth && a && a.tagName === 'INPUT' && a.type !== 'range') return; wide = innerWidth; root.classList.toggle('turned', touch && innerHeight > innerWidth); }
+  turn(); addEventListener('resize', turn); addEventListener('focusout', function () { setTimeout(turn, 300); });
+})();
+</script>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>

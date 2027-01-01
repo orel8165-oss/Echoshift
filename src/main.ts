@@ -5,6 +5,7 @@ import { loadModels } from './render/assets.ts';
 import { View, type Quality } from './render/view.ts';
 import { buildLevel, LEVEL_COUNT, LEVEL_NAMES } from './sim/levels.ts';
 import { World, DT, SLOW_COOL, SLOW_TIME, type SimEvent } from './sim/world.ts';
+import { signIn, type Client } from './ui/signin.ts';
 import type { Gadget, Input, V3 } from './sim/types.ts';
 import { lang, pick, setLang, t, type Key, type Lang } from './ui/text.ts';
 
@@ -29,6 +30,9 @@ const ICON: Record<string, string> = {
 const icon = (n: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
 const sound = new Sound(); sound.vol = set.sound; sound.mus = set.music;
+let signing: Promise<boolean> | null = null; // the game's own sign-in screen, used wherever the 8165 client would show its plain one
+const auth = (gate: boolean, note = '') => (signing ??= (() => { dialog = true; keys.clear(); inp.f = inp.s = 0; if (document.pointerLockElement) document.exitPointerLock(); return signIn(account as unknown as Client, hub ?? 'https://8165-connect.pages.dev', gate, note, () => sound.ui()).finally(() => { signing = null; dialog = false; }); })());
+Object.assign(account, { signInDialog: auth, openAccount: () => auth(false) });
 let view: View, world: World | null = null, level = 0, mode: 'menu' | 'play' | 'over' = 'menu', paused = false, dialog = false, loading = false, prev: V3 = [0, 0, 0], acc = 0, recs = 0, calm = 0;
 const isTouch = matchMedia('(hover:none) and (pointer:coarse)').matches || navigator.maxTouchPoints > 1;
 let useTouch = isTouch;
@@ -104,7 +108,7 @@ const head = (s: string, extra = '') => `<div class="head"><h2>${s}</h2>${extra}
 const outside = (s: HTMLElement, f: () => void) => s.addEventListener('pointerdown', (e) => { if (e.target === s) { e.preventDefault(); setTimeout(f, 60); } });
 function title() {
   mode = 'menu'; paused = false; script++; coachOn = false; hud.hidden = touch.hidden = true; if (document.pointerLockElement) document.exitPointerLock(); const begun = save.open > 0 || !!save.best[0], name = account.user?.displayName, i = nowLevel();
-  const s = show(`<main class="scr title"><button class="chip" id="ac">${icon('user')}${esc(name ?? t('account'))}</button><div class="in"><h1 data-t="Echoshift">Echo<em>shift</em></h1><p class="tag">${t('tag')}</p>${roomCard('go', i, `${t(begun ? 'cont' : 'play')} · ${t('room')} <span class="n">${i + 1}</span>`)}<div class="links"><button id="lv">${icon('grid')}${t('levels')}</button><button id="sv">${icon('disk')}${t('saves')}</button><button id="st">${icon('gear')}${t('settings')}</button></div></div></main>`);
+  const s = show(`<main class="scr title"><button class="chip" id="ac"><img src="./8165.webp" alt="">${esc(name ?? t('account'))}</button><div class="in"><h1 data-t="Echoshift">Echo<em>shift</em></h1><p class="tag">${t('tag')}</p>${roomCard('go', i, `${t(begun ? 'cont' : 'play')} · ${t('room')} <span class="n">${i + 1}</span>`)}<div class="links"><button id="lv">${icon('grid')}${t('levels')}</button><button id="sv">${icon('disk')}${t('saves')}</button><button id="st">${icon('gear')}${t('settings')}</button></div></div></main>`);
   on(s, '#go', () => { full(); void start(i); }); on(s, '#lv', levels); on(s, '#sv', () => void account.openSaves()); on(s, '#st', () => settings(title)); on(s, '#ac', () => void account.openAccount());
 }
 function levels() {
@@ -164,7 +168,7 @@ function frame(now: number) {
 async function main() {
   const bar = boot.querySelector<HTMLElement>('.bar b')!, fail = (m: string, retry = true) => { boot.replaceChildren(el(`<p style="letter-spacing:0;max-width:34ch;text-align:center">${m}</p>`)); if (retry) { const b = el(`<button class="btn go">${t('retry')}</button>`); b.onclick = () => location.reload(); boot.append(b); } };
   if (!document.createElement('canvas').getContext('webgl2')) return fail(t('gpu'), false);
-  account.on('load', (d) => { save = { ...fresh(), ...(d ?? {}), best: { ...(d?.best ?? {}) } }; if (view && world) title(); }); account.on('flush', () => { if (save.open > 0 || save.best[0]) account.save(save); }); account.on('account', () => { if (mode === 'menu' && view && world) title(); }); account.on('dialog', (o) => { dialog = o; if (o) keys.clear(); });
+  account.on('load', (d) => { save = { ...fresh(), ...(d ?? {}), best: { ...(d?.best ?? {}) } }; if (view && world) title(); }); account.on('flush', () => { if (save.open > 0 || save.best[0]) account.save(save); }); account.on('account', () => { if (mode === 'menu' && view && world) title(); }); account.on('dialog', (o) => { dialog = o || !!signing; if (o) keys.clear(); });
   try { bar.style.width = '25%'; const models = await loadModels('./models.bin'); bar.style.width = '65%'; view = new View(canvas, models); view.fov = set.fov; applyQuality(); await account.ready; if (account.data) save = { ...fresh(), ...account.data }; const q = new URLSearchParams(location.search).get('level'); await enter(Math.min(save.open, LEVEL_COUNT - 1)); world!.player.z -= 6.500; prev = [world!.player.x, world!.player.y, world!.player.z]; bar.style.width = '100%'; if (import.meta.env.DEV) { Object.assign(window, { G: { view, sound, get world() { return world; }, set, save: () => save, start, inp, press, account } }); if (q) { title(); requestAnimationFrame(frame); boot.remove(); await start(+q - 1); return; } } }
   catch (e) { console.error(e); return fail(t('error')); }
   requestAnimationFrame(frame); title(); boot.classList.add('off'); setTimeout(() => boot.remove(), 600); await account.gate();

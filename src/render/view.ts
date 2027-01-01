@@ -151,7 +151,8 @@ export class View {
     const occ: [number, number, number, number][] = [], body = (x: number, y: number, z: number, up: number) => { occ.push([x, y - 0.62 * up, z, 0.27], [x, y + 0.1 * up, z, 0.27]); };
     this.body.update({ x: ix, y: iy, z: iz, yaw: w.yaw, pitch: w.pitch, up: P.up, grounded: P.grounded, vx: P.vx, vy: P.vy, vz: P.vz, holding: !!w.held }, dt); body(ix, iy, iz, P.up);
     for (const i of [0, 1]) {
-      const e = w.echoes[i], g = this.ghosts[i]; if (e && e !== this.ghostLast[i]) { this.ghostFade[i] = 0; } this.ghostLast[i] = e; this.ghostFade[i] = Math.max(0, Math.min(1, this.ghostFade[i] + (e ? dt * 2.2 : -dt * 3))); g.root.visible = this.ghostFade[i] > 0.01; g.mat.uniforms.uFade.value = this.ghostFade[i]; if (!e) continue;
+      const e = w.echoes[i], g = this.ghosts[i]; if (e && e !== this.ghostLast[i]) { this.ghostFade[i] = 0; } this.ghostLast[i] = e; this.ghostFade[i] = Math.max(0, Math.min(1, this.ghostFade[i] + (e ? dt * 2.2 : -dt * 3))); g.root.visible = this.ghostFade[i] > 0.01; const near = e && Math.abs(e.y - iy) < 1.3 ? Math.max(0, Math.min(1, (Math.hypot(e.x - ix, e.z - iz) - 0.35) / 0.4)) : 1; // an echo is not drawn from the inside
+      g.mat.uniforms.uFade.value = this.ghostFade[i] * near; if (!e) continue;
       g.update({ x: e.x, y: e.y, z: e.z, yaw: e.yaw, pitch: e.pitch, up: e.up, grounded: e.grounded, vx: e.vx, vy: e.vy, vz: e.vz, holding: w.cubes.some((q) => q.heldBy === e) }, e.frozen ? 0 : dt * ts); g.mat.uniforms.uGlitch.value = e.frozen ? 0.05 : 0.28 + 0.5 * Math.max(0, 1 - (e.t / 30)) + Math.max(0, 0.6 - (e.rec.n - e.t) / 60); const cc = e.frozen ? [1.1, 2, 3] : TRACK[i]; this.glow(g.mat, cc, e.frozen ? 0.8 : 1);
       body(e.x, e.y, e.z, e.up); this.dyn.push({ p: [e.x, e.y + 0.2, e.z], r: 4.5, c: [cc[0] * 0.45, cc[1] * 0.45, cc[2] * 0.45], k: 1 });
     }

@@ -2,7 +2,7 @@
   "appId": "app.echoshift8165",
   "appName": "Echoshift",
   "webDir": "www",
-  "appendUserAgent": "8165Link",
+  "appendUserAgent": "8165Link Echoshift/3",
   "backgroundColor": "#05080b",
   "server": {
     "url": "https://echoshift-8165.pages.dev",

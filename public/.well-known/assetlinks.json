@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.echoshift8165",
+      "sha256_cert_fingerprints": ["62:EA:D5:7C:B7:56:F0:A3:FC:14:B5:EC:39:8B:E3:76:A2:88:C4:77:C8:65:95:88:E5:00:43:36:95:50:70:C1"]
+    }
+  }
+]
